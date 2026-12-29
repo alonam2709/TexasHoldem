@@ -492,8 +492,17 @@ function updateDetectorBadge(det) {
     badge.textContent = `Vision: YOLO (${det.model_name})`;
     badge.classList.add("yolo-on");
   } else {
-    badge.textContent = "Vision: Built-in CV + Demo (models/ empty)";
+    badge.textContent = "Vision: Built-in CV + Demo";
     badge.classList.remove("yolo-on");
+  }
+
+  const select = document.getElementById("visionModelSelect");
+  if (select) {
+    const models = det.available_models || [];
+    select.innerHTML =
+      `<option value="classical_cv">Built-in Classical CV</option>` +
+      models.map((m) => `<option value="${m.name}">YOLO: ${m.name}</option>`).join("");
+    select.value = det.yolo_active && det.model_name ? det.model_name : "classical_cv";
   }
 }
 
@@ -980,29 +989,51 @@ async function init() {
     });
   });
 
-  document.getElementById("sample2cBtn").addEventListener("click", async () => {
+  async function runRepoSample(sampleName, label) {
     try {
       const res = await apiPost("/api/vision/sample", {
-        name: "scene_2c.png",
+        name: sampleName,
         split_y: state.splitY,
       });
-      // For single-card repo sample, don't wipe existing table unless user clicks Sync or Append
       const prevAuto = document.getElementById("autoSyncToggle").checked;
       document.getElementById("autoSyncToggle").checked = false;
       loadImageIntoVisionCanvas(res.image_data_url, res);
       setTimeout(() => {
         document.getElementById("autoSyncToggle").checked = prevAuto;
       }, 80);
-      showToast("Detected 2♣ on repo photo scene_2c.png! Click 'Append Card(s)' to add to table.");
+      showToast(`Ran ${res.model_name || res.backend} on ${label}! Click 'Append Card(s)' to add to table.`);
     } catch (err) {
       showToast(err.message);
     }
+  }
+
+  document.getElementById("sample2cBtn").addEventListener("click", () => {
+    runRepoSample("scene_2c.png", "scene_2c.png");
+  });
+
+  document.getElementById("sampleOverlapBtn").addEventListener("click", () => {
+    runRepoSample("yolo_corners_sample.png", "yolo_corners_sample.png");
   });
 
   document.getElementById("reloadModelBtn").addEventListener("click", async () => {
     const res = await apiPost("/api/vision/reload-model");
     updateDetectorBadge(res.detector);
-    showToast(`Active detector: ${res.detector.backend}`);
+    showToast(`Active detector: ${res.detector.model_name || res.detector.backend}`);
+  });
+
+  document.getElementById("visionModelSelect").addEventListener("change", async (e) => {
+    try {
+      const chosen = e.target.value;
+      const res = await apiPost("/api/vision/reload-model", { model_path: chosen });
+      updateDetectorBadge(res.detector);
+      if (res.detector.last_error) {
+        showToast(`Warning: ${res.detector.last_error}`);
+      } else {
+        showToast(`Switched detector to ${res.detector.model_name || "Built-in Classical CV"}`);
+      }
+    } catch (err) {
+      showToast(err.message);
+    }
   });
 
   // Upload photo dropzone

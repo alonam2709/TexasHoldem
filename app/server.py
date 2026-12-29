@@ -153,13 +153,18 @@ class PokerVisionApp:
     def handle_demo_scene(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         street = str(payload.get("street", "flop"))
         split_y = float(payload.get("split_y", 0.56))
-        use_sim_yolo = bool(payload.get("use_simulated_yolo", False))
         num_opponents = int(payload.get("num_opponents", 1))
 
         scene = generate_demo_table_scene(street=street)
         img_bytes = scene["image_bytes"]
 
-        if use_sim_yolo:
+        # Synthetic PIL cartoon scenes have non-photographic card fonts, so use exact simulated
+        # YOLO corner boxes by default when a real-photo YOLO model is loaded (or classical CV otherwise).
+        use_sim_yolo = payload.get("use_simulated_yolo")
+        if use_sim_yolo is None:
+            use_sim_yolo = self.detector.backend != "classical_cv_fallback"
+
+        if bool(use_sim_yolo):
             raw_dets = scene["simulated_yolo_corners"]
             backend = "simulated_yolo_corners"
             model_name = "synthetic_corner_gt"

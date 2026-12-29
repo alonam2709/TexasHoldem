@@ -8,3 +8,4 @@ PyYAML>=6.0
 # Install these when training or loading `.pt` / `.onnx` / Darknet YOLO weights:
 ultralytics>=8.3.0
 opencv-python>=4.8.0
+omegaconf>=2.3.0

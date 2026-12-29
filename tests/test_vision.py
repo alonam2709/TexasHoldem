@@ -51,6 +51,7 @@ class TestVisionPipeline(unittest.TestCase):
 
     def test_classical_cv_detects_real_repo_sample_and_demo_scene(self):
         det = CardDetector()
+        det.reload_models("classical_cv")
         sample_path = Path(__file__).resolve().parent.parent / "assets" / "samples" / "scene_2c.png"
         out_real = det.detect_image_bytes(sample_path.read_bytes())
         phys_real = deduplicate_card_detections(out_real["raw_detections"])
@@ -63,6 +64,19 @@ class TestVisionPipeline(unittest.TestCase):
         mapped = map_cards_to_table(deduplicate_card_detections(out_demo["raw_detections"]), split_y=0.55)
         self.assertEqual(mapped["hole_cards"], ["Ah", "Kd"])
         self.assertEqual(mapped["board_cards"], ["Qs", "10d", "4c"])
+
+    def test_installed_yolo_models_load_and_detect_real_photo(self):
+        det = CardDetector()
+        if not det.status()["yolo_active"]:
+            self.skipTest("Ultralytics / .pt weights not active in this Python interpreter")
+        sample_path = Path(__file__).resolve().parent.parent / "assets" / "samples" / "scene_2c.png"
+        img_bytes = sample_path.read_bytes()
+        for weight_path in det.available_weight_files():
+            st = det.reload_models(weight_path)
+            self.assertEqual(st["backend"], "ultralytics_yolo", f"Failed loading {weight_path}: {st['last_error']}")
+            out = det.detect_image_bytes(img_bytes)
+            codes = [c.code for c in deduplicate_card_detections(out["raw_detections"])]
+            self.assertIn("2c", codes, f"{weight_path} missed 2c on scene_2c.png")
 
     def test_voc_xml_to_yolo_conversion(self):
         xml_content = """<annotation>

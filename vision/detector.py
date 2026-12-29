@@ -84,6 +84,7 @@ class CardDetector:
 
         self.backend = "classical_cv_fallback"
         self.model_name: Optional[str] = None
+        self.last_error: Optional[str] = None
         self._yolo_model = None
         self._cv2_net = None
         self.reload_models()
@@ -103,8 +104,18 @@ class CardDetector:
         self._cv2_net = None
         self.backend = "classical_cv_fallback"
         self.model_name = None
+        self.last_error = None
 
-        candidates = [Path(preferred_path)] if preferred_path else [Path(p) for p in self.available_weight_files()]
+        if preferred_path == "classical_cv":
+            return self.status()
+
+        if preferred_path:
+            p = Path(preferred_path)
+            if not p.is_file():
+                p = self.models_dir / preferred_path
+            candidates = [p]
+        else:
+            candidates = [Path(p) for p in self.available_weight_files()]
         candidates = [p for p in candidates if p.is_file()]
 
         for path in candidates:
@@ -116,9 +127,10 @@ class CardDetector:
                     self._yolo_model = YOLO(str(path))
                     self.backend = "ultralytics_yolo"
                     self.model_name = path.name
+                    self.last_error = None
                     return self.status()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    self.last_error = f"{path.name}: {exc}"
 
             # 2. Try OpenCV DNN (.onnx or .weights + .cfg)
             if path.suffix.lower() in (".onnx", ".weights"):
@@ -129,24 +141,31 @@ class CardDetector:
                         self._cv2_net = cv2.dnn.readNetFromONNX(str(path))
                         self.backend = "opencv_dnn_onnx"
                         self.model_name = path.name
+                        self.last_error = None
                         return self.status()
                     cfg_path = path.with_suffix(".cfg")
                     if cfg_path.is_file():
                         self._cv2_net = cv2.dnn.readNetFromDarknet(str(cfg_path), str(path))
                         self.backend = "opencv_dnn_darknet"
                         self.model_name = path.name
+                        self.last_error = None
                         return self.status()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    self.last_error = f"{path.name}: {exc}"
 
         return self.status()
 
     def status(self) -> Dict:
+        weight_files = self.available_weight_files()
         return {
             "backend": self.backend,
             "model_name": self.model_name,
             "yolo_active": self.backend != "classical_cv_fallback",
-            "available_weights": self.available_weight_files(),
+            "last_error": self.last_error,
+            "available_weights": weight_files,
+            "available_models": [
+                {"name": Path(w).name, "path": w} for w in weight_files
+            ],
             "num_classes": len(self.class_names),
             "models_dir": str(self.models_dir),
         }

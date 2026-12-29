@@ -148,9 +148,16 @@
             <button class="btn btn-sm btn-secondary demo-scene-btn" data-street="turn">Turn (6)</button>
             <button class="btn btn-sm btn-secondary demo-scene-btn" data-street="river">River (7)</button>
             <span class="toolbar-sep">|</span>
-            <button id="sample2cBtn" class="btn btn-sm btn-secondary" title="Run detector on test/scene.png from your card-detection repo">
-              Repo Sample (scene_2c.png)
+            <button id="sample2cBtn" class="btn btn-sm btn-secondary" title="Run active detector on real photo scene_2c.png (2♣)">
+              Sample: 2♣ Photo
             </button>
+            <button id="sampleOverlapBtn" class="btn btn-sm btn-secondary" title="Run active YOLO model on overlapping angled photo yolo_corners_sample.png (5♣ + 3♦)">
+              Sample: Overlap (5♣ 3♦)
+            </button>
+            <span class="toolbar-sep">|</span>
+            <select id="visionModelSelect" class="select-sm" title="Switch active card detector (Classical CV or any .pt/.onnx model in models/)">
+              <option value="classical_cv">Built-in Classical CV</option>
+            </select>
             <button id="reloadModelBtn" class="btn btn-sm btn-ghost" title="Re-scan models/ directory for .pt or .onnx YOLO weights">
               Rescan models/
             </button>
