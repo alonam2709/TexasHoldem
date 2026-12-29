@@ -1,0 +1,10 @@
+# Core runtime requirements (already satisfied on standard Python + SciPy stack)
+numpy>=1.24.0
+scipy>=1.10.0
+Pillow>=10.0.0
+PyYAML>=6.0
+
+# Optional YOLO neural-network training & GPU/CPU inference backends
+# Install these when training or loading `.pt` / `.onnx` / Darknet YOLO weights:
+ultralytics>=8.3.0
+opencv-python>=4.8.0

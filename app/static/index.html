@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Texas Hold'em Vision &amp; Probability Studio</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">♠</div>
+      <div>
+        <h1>Texas Hold'em Studio</h1>
+        <p class="subtitle">Unified Probability, Multi-Opponent Equity &amp; YOLO Card Vision</p>
+      </div>
+    </div>
+
+    <div class="topbar-badges">
+      <span id="streetBadge" class="pill pill-street">Incomplete Pocket</span>
+      <span id="detectorBadge" class="pill pill-detector" title="Drop trained .pt or .onnx weights in models/ to activate neural YOLO">
+        Vision: Loading...
+      </span>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="dealCardBtn" class="btn btn-secondary" title="Deal one random unseen card">+1 Random Card</button>
+      <button id="dealStreetBtn" class="btn btn-gold" title="Advance to Pocket -> Flop -> Turn -> River">Deal Next Street</button>
+      <button id="logHandBtn" class="btn btn-secondary" title="Save current table state to SQLite Hand History">Log Hand</button>
+      <button id="resetTableBtn" class="btn btn-danger">Reset</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- LEFT / CENTER COLUMN: Virtual Poker Table + 52-Card Picker + Vision Studio -->
+    <section class="left-column">
+      <!-- Virtual Emerald Felt Poker Table -->
+      <div class="felt-table-card">
+        <div class="felt-header">
+          <div class="hand-headline">
+            <span class="eyebrow">ACTIVE HAND</span>
+            <h2 id="currentHandTitle">Select or Detect Cards to Begin</h2>
+          </div>
+          <div class="preflop-box">
+            <div class="strength-mode-row">
+              <span id="strengthModeEyebrow" class="eyebrow">HAND STRENGTH</span>
+              <select id="strengthModeSelect" class="select-xs" title="Choose mathematical hand strength scoring model">
+                <option value="equity_ehs" selected>Option 1+2: Exact Equity &amp; Alberta EHS</option>
+                <option value="sklansky_chubukov">Option 3: Sklansky–Chubukov (Nash BB)</option>
+                <option value="chen">Classic: Bill Chen Heuristic</option>
+              </select>
+            </div>
+            <div class="preflop-val">
+              <strong id="preflopPct">—</strong>
+              <span id="preflopTier" class="tier-tag">Waiting</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mathematical Decomposition Strip (Option 1 Pre-Flop Rankings / Option 2 Alberta HS, PPot, NPot / Option 3 S-C) -->
+        <div id="strengthBreakdownBar" class="strength-breakdown" hidden></div>
+
+        <div class="felt-oval">
+          <!-- Community Cards (Flop 3, Turn 1, River 1) -->
+          <div class="table-zone">
+            <div class="zone-label">COMMUNITY BOARD <span class="zone-hint">(click a slot to target, or click a dealt card to remove)</span></div>
+            <div class="board-slots">
+              <div class="card-slot" data-zone="board" data-index="0"><span class="slot-tag">FLOP 1</span></div>
+              <div class="card-slot" data-zone="board" data-index="1"><span class="slot-tag">FLOP 2</span></div>
+              <div class="card-slot" data-zone="board" data-index="2"><span class="slot-tag">FLOP 3</span></div>
+              <div class="slot-divider"></div>
+              <div class="card-slot" data-zone="board" data-index="3"><span class="slot-tag">TURN</span></div>
+              <div class="card-slot" data-zone="board" data-index="4"><span class="slot-tag">RIVER</span></div>
+            </div>
+          </div>
+
+          <!-- Player Pocket Cards -->
+          <div class="table-zone pocket-zone">
+            <div class="zone-label">YOUR POCKET</div>
+            <div class="pocket-slots">
+              <div class="card-slot active-target" data-zone="hole" data-index="0"><span class="slot-tag">HOLE 1</span></div>
+              <div class="card-slot" data-zone="hole" data-index="1"><span class="slot-tag">HOLE 2</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Equity Bar & Opponents Control -->
+        <div class="equity-strip">
+          <div class="opponents-control">
+            <label for="opponentsSlider">Opponents: <strong id="opponentsCountLabel">1</strong></label>
+            <input id="opponentsSlider" type="range" min="1" max="8" value="1" />
+          </div>
+
+          <div class="equity-meter-wrap">
+            <div class="equity-stats">
+              <span>Equity: <strong id="equityTotalVal" class="txt-gold">—</strong></span>
+              <span>Win: <strong id="equityWinVal" class="txt-green">—</strong></span>
+              <span>Tie: <strong id="equityTieVal">—</strong></span>
+              <span>Lose: <strong id="equityLossVal" class="txt-red">—</strong></span>
+              <span id="equityMethodTag" class="method-tag"></span>
+            </div>
+            <div class="equity-bar">
+              <div id="barWin" class="bar-seg bar-win" style="width: 0%"></div>
+              <div id="barTie" class="bar-seg bar-tie" style="width: 0%"></div>
+              <div id="barLoss" class="bar-seg bar-loss" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <label class="toggle-inline" title="Switch between crisp modern vector cards and your original Java GIF sprites">
+            <input id="retroSpritesToggle" type="checkbox" />
+            <span>Retro Java Sprites</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- 52-Card Interactive Deck Picker -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h3>52-Card Manual Picker</h3>
+            <p class="panel-sub">Click any card to deal into the highlighted slot or remove from play</p>
+          </div>
+          <span id="targetSlotHint" class="badge-subtle">Target: Hole 1</span>
+        </div>
+        <div id="deckGrid" class="deck-grid"></div>
+      </div>
+
+      <!-- YOLO & Computer Vision Studio -->
+      <div class="panel vision-panel">
+        <div class="panel-header">
+          <div>
+            <h3>YOLO Card Vision Studio</h3>
+            <p class="panel-sub">Corner clustering, spatial Pocket/Board zone mapping &amp; temporal webcam stabilizer</p>
+          </div>
+          <div class="vision-tabs">
+            <button class="tab-btn active" data-vtab="demo">Demo &amp; Samples</button>
+            <button class="tab-btn" data-vtab="upload">Upload Photo</button>
+            <button class="tab-btn" data-vtab="webcam">Live Webcam</button>
+          </div>
+        </div>
+
+        <!-- Tab: Demo & Sample Scenes -->
+        <div id="vtab-demo" class="vtab-pane active">
+          <div class="vision-toolbar">
+            <span class="toolbar-label">Synthetic Table Scene:</span>
+            <button class="btn btn-sm btn-secondary demo-scene-btn" data-street="preflop">Pre-Flop (2)</button>
+            <button class="btn btn-sm btn-gold demo-scene-btn" data-street="flop">Flop (5)</button>
+            <button class="btn btn-sm btn-secondary demo-scene-btn" data-street="turn">Turn (6)</button>
+            <button class="btn btn-sm btn-secondary demo-scene-btn" data-street="river">River (7)</button>
+            <span class="toolbar-sep">|</span>
+            <button id="sample2cBtn" class="btn btn-sm btn-secondary" title="Run detector on test/scene.png from your card-detection repo">
+              Repo Sample (scene_2c.png)
+            </button>
+            <button id="reloadModelBtn" class="btn btn-sm btn-ghost" title="Re-scan models/ directory for .pt or .onnx YOLO weights">
+              Rescan models/
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab: Upload Photo -->
+        <div id="vtab-upload" class="vtab-pane">
+          <div class="upload-dropzone" id="uploadDropzone">
+            <input id="imageFileInput" type="file" accept="image/*" hidden />
+            <p><strong>Click to choose an image</strong> or drag &amp; drop a poker table / card photo here</p>
+            <span class="panel-sub">Detects card corners, deduplicates 52-card deck labels, and maps zones</span>
+          </div>
+        </div>
+
+        <!-- Tab: Live Webcam -->
+        <div id="vtab-webcam" class="vtab-pane">
+          <div class="vision-toolbar">
+            <button id="startWebcamBtn" class="btn btn-sm btn-gold">Start Webcam</button>
+            <button id="stopWebcamBtn" class="btn btn-sm btn-danger" disabled>Stop</button>
+            <label class="toggle-inline">
+              <input id="stabilizeToggle" type="checkbox" checked />
+              <span>Multi-Frame Stabilizer (3/5 frames)</span>
+            </label>
+            <span id="webcamStatusText" class="panel-sub">Camera idle</span>
+          </div>
+        </div>
+
+        <!-- Shared Vision Viewport & Zone Controls -->
+        <div class="vision-stage-wrap">
+          <div class="vision-canvas-box">
+            <video id="webcamVideo" autoplay playsinline muted hidden></video>
+            <canvas id="visionCanvas" width="900" height="520"></canvas>
+          </div>
+
+          <div class="vision-controls-bar">
+            <div class="split-slider-group">
+              <label for="splitYSlider">Board / Pocket Split Line: <strong id="splitYLabel">56%</strong></label>
+              <input id="splitYSlider" type="range" min="25" max="80" value="56" />
+            </div>
+
+            <div class="vision-sync-actions">
+              <label class="toggle-inline">
+                <input id="autoSyncToggle" type="checkbox" checked />
+                <span>Auto-Sync Zones to Table</span>
+              </label>
+              <button id="applyZonesBtn" class="btn btn-sm btn-gold" disabled>Sync Zones Now</button>
+              <button id="appendCardBtn" class="btn btn-sm btn-secondary" disabled title="Append newly detected card(s) into next open slot (handy for single-card scanning)">
+                Append Card(s)
+              </button>
+            </div>
+          </div>
+
+          <div id="visionSummaryBar" class="vision-summary">
+            Click <strong>Flop (5)</strong> or <strong>Repo Sample (scene_2c.png)</strong> above, upload a card photo, or start your webcam to run detection.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: Hand Probabilities, Outs / Threat Radar & Hand History -->
+    <aside class="right-column">
+      <!-- Probabilities Panel (Upgraded ProbabilityOptions + ProbabilityDisplay) -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h3>Hand Probabilities</h3>
+            <p id="probMethodSub" class="panel-sub">Deal at least 2 cards to compute odds</p>
+          </div>
+          <label class="toggle-inline quiz-toggle" title="Hide numbers to practice estimating your poker probabilities!">
+            <input id="hideProbsToggle" type="checkbox" />
+            <span>Quiz / Hide</span>
+          </label>
+        </div>
+
+        <div class="prob-options-bar">
+          <div class="segmented" id="probScopeGroup" title="Show probability of making AT LEAST this hand vs EXACT final best hand">
+            <button class="seg-btn active" data-scope="at_least">At Least (&ge;)</button>
+            <button class="seg-btn" data-scope="exact">ExactFinal (==)</button>
+          </div>
+
+          <select id="probFormatSelect" class="select-sm" title="Display format (upgraded from ProbabilityOptions.java)">
+            <option value="percent">Percent (%)</option>
+            <option value="decimal">Decimal (0.xx)</option>
+            <option value="fraction">Fraction (1/x)</option>
+            <option value="odds">Odds (x : 1)</option>
+          </select>
+
+          <select id="probDecimalsSelect" class="select-sm" title="Decimal places">
+            <option value="1">1 dp</option>
+            <option value="2" selected>2 dps</option>
+            <option value="3">3 dps</option>
+            <option value="0">0 dps</option>
+          </select>
+        </div>
+
+        <div id="probList" class="prob-list"></div>
+      </div>
+
+      <!-- Outs & Opponent Threat Inspector -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h3 id="insightsTitle">Drawing Outs &amp; Threat Radar</h3>
+            <p id="insightsSub" class="panel-sub">Exact improving cards on Flop/Turn &amp; 1v1 opponent threats on River</p>
+          </div>
+        </div>
+        <div id="insightsBody" class="insights-body">
+          <p class="empty-hint">Deal to the Flop or Turn to inspect exact improving outs, or deal to the River to see every opponent combo that beats your hand.</p>
+        </div>
+      </div>
+
+      <!-- Persistent Hand History Panel (Upgraded HandLogList.java) -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h3>Hand History Log</h3>
+            <p class="panel-sub">Persistent SQLite log with 1-click table reload</p>
+          </div>
+          <div class="history-actions">
+            <a href="/api/history/export.txt" class="btn btn-xs btn-secondary" download="hand_logs.txt">Export .txt</a>
+            <a href="/api/history/export.json" class="btn btn-xs btn-secondary" download="hand_logs.json">.json</a>
+            <button id="clearHistoryBtn" class="btn btn-xs btn-ghost">Clear</button>
+          </div>
+        </div>
+        <div id="historyList" class="history-list">
+          <p class="empty-hint">No hands logged yet. Click <strong>Log Hand</strong> in the top bar to record hands.</p>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
