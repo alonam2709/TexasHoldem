@@ -2,9 +2,22 @@
 
 A unified Python web application combining **Texas Hold'em hand evaluation, exact/Monte-Carlo probabilities, multi-opponent equity, and outs** with **YOLO playing-card detection, dual-corner clustering, and spatial table zone mapping**.
 
-## Quick Start (Runs Out-of-the-Box)
+## Project Origin
+
+This repository merges and modernizes **two separate projects I built in the past** — an older **Java Swing/Applet Texas Hold'em probability calculator** and a **Python synthetic playing-card dataset & YOLO corner-detection pipeline** — using AI-assisted development to spearhead their unification into a single cohesive application:
+
+- **From the legacy Java Poker Calculator:** Preserved the interactive 52-card picker, Pocket + Community layout, probability format/quiz toggles, hand-history export, and original retro card sprites — while replacing legacy Java combinatorics with a fast Python $O(1)$ lookup evaluator, exact Flop/Turn/River enumeration, multi-opponent Monte Carlo equity, University of Alberta `EHS`, and Sklansky–Chubukov Nash push/fold rankings.
+- **From the Playing-Card Detection Project:** Preserved the synthetic dataset notebook, VOC-to-YOLO converter, and dual-corner detection paradigm — while adding live YOLOv8 `.pt` inference, corner-box clustering, temporal webcam stabilization, and spatial Pocket-vs-Board table mapping.
+
+---
+
+## Quick Start
 
 ```bash
+# Run with full YOLOv8 neural detection (after setting up .venv):
+.venv/bin/python main.py --port 8000
+
+# Or run immediately out-of-the-box with built-in Classical CV & Demo Scenes:
 python3 main.py --port 8000
 ```
 
